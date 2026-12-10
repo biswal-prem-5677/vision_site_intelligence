@@ -1,3 +1,5 @@
+<p align="center"><img src="https://raw.githubusercontent.com/biswal-prem-5677/vision_site_intelligence/main/assets/banner.svg" alt="Vision Site Intelligence" width="100%"/></p>
+
 # Vision-Driven Site Intelligence
 
 **Equipment Utilisation & Safety Monitoring — Industrial Computer-Vision Command Center**
