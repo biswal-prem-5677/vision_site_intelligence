@@ -4,6 +4,25 @@ This document details the end-to-end verification of all core features in the **
 
 ---
 
+## Automated verification
+
+The statuses below were originally assigned by reading the code. They are now backed by an automated suite (`pytest`, 79 tests) for everything that does not need hardware:
+
+| Area | Covered by tests |
+|---|---|
+| Tracker (class-aware matching, confirmation, no ghosts) | yes |
+| Safety zones, point-in-polygon, ENTRY / SUSTAINED / CLEARED lifecycle | yes |
+| Worker-only zone violations | yes |
+| Utilisation and idle logic | yes |
+| Risk level and session safety score | yes |
+| SQLite persistence | yes |
+| Gemini summary and rule-based fallback | yes (API mocked) |
+| All 9 Streamlit pages render | yes |
+| YOLOv8 inference on real frames | **no** (stand-in model) |
+| Live WebRTC camera transport and the zone editor canvas | **no** (needs a browser and a camera) |
+
+---
+
 ## Refactored Architecture & Feature Verification
 
 ### F01 Global Camera Runtime & Transport
