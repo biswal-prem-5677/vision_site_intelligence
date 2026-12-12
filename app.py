@@ -42,7 +42,7 @@ from app.services.activity_engine import (
     _is_person,
     _is_equipment,
 )
-from app.services.risk_engine import calculate_safety_score
+from app.services.risk_engine import calculate_safety_score, count_high_severity_entries
 from app.services.gemini_service import GeminiService
 
 # ─────────────────────────────────────────────────────────────────────────────
@@ -586,10 +586,7 @@ def process_frame() -> bool:
 
     # Metrics
     asset_s = get_asset_summary(tracked)
-    high_incidents = sum(
-        1 for e in st.session_state.session_events
-        if getattr(e, "severity", "") == "HIGH" or (isinstance(e, dict) and e.get("severity") == "HIGH")
-    )
+    high_incidents = count_high_severity_entries(st.session_state.session_events)
     score, risk = calculate_safety_score(
         active_violations=active_violating_workers,
         session_incidents=high_incidents,
