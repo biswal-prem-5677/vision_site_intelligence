@@ -20,3 +20,6 @@ data/site.db
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Tests
+.pytest_cache/
