@@ -1,3 +1,8 @@
+import os
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+
 # YOLO model
 YOLO_MODEL = "yolov8n.pt"
 CONFIDENCE_THRESHOLD = 0.5
@@ -12,7 +17,8 @@ EQUIPMENT_CLASS_IDS = {2, 3, 5, 7, 1}  # COCO IDs
 
 # Tracking
 TRACKER_MAX_AGE = 30
-TRACKER_INIT_HIT_STREAK = 3
+TRACKER_INIT_HIT_STREAK = 3  # consecutive matches before a track is reported
+TRACKER_IOU_MATCH = 0.3      # minimum IoU to match a detection to an existing track
 
 # Camera
 CAMERA_INDEX = 0
@@ -77,12 +83,14 @@ SAFETY_ZONES = [
 MOVEMENT_THRESHOLD = 15.0  # pixels per frame
 IDLE_TIME_THRESHOLD = 3.0  # seconds before marking idle
 
-# Safety scoring (bounded 0-100, derived from current state)
+# Safety scoring (bounded 0-100). Session score = base - incidents * SESSION_INCIDENT_PENALTY,
+# minus PENALTY_DANGER_ZONE while a worker is currently inside a zone.
 SAFETY_BASE_SCORE = 100
 PENALTY_DANGER_ZONE = 20
 PENALTY_NO_HELMET = 15
 PENALTY_NO_VEST = 10
 PENALTY_REPEATED_VIOLATION = 5
+SESSION_INCIDENT_PENALTY = 15  # per high-severity zone entry in the session
 
 # Risk levels
 RISK_LOW_MIN = 90
@@ -93,7 +101,8 @@ EVENT_COOLDOWN_SECONDS = 2.0  # Min seconds between similar events
 SUSTAINED_VIOLATION_INTERVAL = 5.0  # Seconds between sustained violation alerts
 
 # Database
-DB_PATH = "data/site.db"
+# Anchored to the project root (not the working directory); override with SITE_DB_PATH.
+DB_PATH = os.environ.get("SITE_DB_PATH", str(PROJECT_ROOT / "data" / "site.db"))
 
 # Gemini
 GEMINI_MODEL = "gemini-2.0-flash"
