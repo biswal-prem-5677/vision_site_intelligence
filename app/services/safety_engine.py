@@ -45,7 +45,8 @@ def check_safety(
     zones: Optional[List[dict]] = None,
 ) -> Tuple[List[SafetyEvent], int, int]:
     """
-    Check safety across all categorized Safety Zones for tracked objects.
+    Check safety across all categorized Safety Zones for tracked **people**.
+    Equipment and vehicles are ignored here (they are handled by the activity engine).
 
     Returns:
         events: list of new safety events this frame
@@ -59,6 +60,8 @@ def check_safety(
     eval_zones = zones if (zones is not None) else SAFETY_ZONES
 
     for obj in tracked:
+        if obj.class_name.lower() != "person":
+            continue  # zone violations are about workers; vehicles are expected on site
         nx = obj.cx / frame_width
         ny = obj.cy / frame_height
 
