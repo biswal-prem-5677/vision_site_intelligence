@@ -5,6 +5,7 @@ Logic:
   - People (person class) are tracked for safety only.
   - Equipment classes (car, truck, bus, motorcycle, bicycle) are tracked for activity.
   - Movement threshold determines ACTIVE vs IDLE.
+  - `idle_time` is cumulative; `idle_streak` is the current continuous idle spell.
   - Utilisation = active_time / (active_time + idle_time) * 100.
 """
 
@@ -43,12 +44,13 @@ def update_activity(
 
         if obj.movement >= MOVEMENT_THRESHOLD:
             obj.active_time += dt
-            obj.idle_time = 0
+            obj.idle_streak = 0.0
             obj.is_idle = False
             obj.idle_alert_sent = False
         else:
-            obj.idle_time += dt
-            if obj.idle_time >= IDLE_TIME_THRESHOLD:
+            obj.idle_time += dt          # cumulative, so utilisation keeps its history
+            obj.idle_streak += dt        # resets on movement; drives the IDLE flag
+            if obj.idle_streak >= IDLE_TIME_THRESHOLD:
                 obj.is_idle = True
 
         # Persist per equipment track
