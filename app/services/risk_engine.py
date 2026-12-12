@@ -1,20 +1,16 @@
 """
-Safety Score — State-based 0-100 risk model.
+Safety score and current risk level.
 
-The safety score reflects the CURRENT site state, not accumulated history.
+Two separate signals:
 
-Logic:
-  1. Start at 100.
-  2. Subtract penalties for CURRENT active violations:
-     - Worker in danger zone: -20 per worker
-     - No helmet (when model supports): -15
-     - No vest (when model supports): -10
-  3. Clamp to [0, 100].
+  * Current risk (right now): from the number of workers inside a zone at this moment.
+        0 workers -> LOW, 1 -> MODERATE, 2 or more -> HIGH
+  * Session safety score (0-100): starts at 100 and drops by SESSION_INCIDENT_PENALTY for every
+    high-severity zone entry recorded this session, minus PENALTY_DANGER_ZONE while a worker is
+    currently inside a zone. The result is clamped to [0, 100].
 
-Risk bands:
-  90-100: LOW
-  70-89:  MODERATE
-  0-69:   HIGH
+Repeated "sustained violation" alerts for the same worker do not count as new incidents.
+Helmet / vest penalties are placeholders: the stock COCO model cannot detect PPE.
 """
 
 from app.config import (
@@ -25,6 +21,7 @@ from app.config import (
     PENALTY_REPEATED_VIOLATION,
     RISK_LOW_MIN,
     RISK_MODERATE_MIN,
+    SESSION_INCIDENT_PENALTY,
 )
 
 
@@ -57,7 +54,7 @@ def calculate_safety_score(
         current_risk = "HIGH"
 
     # Session score retains recorded safety incidents over time
-    score = SAFETY_BASE_SCORE - (session_incidents * 15)
+    score = SAFETY_BASE_SCORE - (session_incidents * SESSION_INCIDENT_PENALTY)
     if active_violations > 0:
         score -= PENALTY_DANGER_ZONE
 
@@ -65,3 +62,13 @@ def calculate_safety_score(
     score = max(0, min(100, score))
 
     return score, current_risk
+
+
+def count_high_severity_entries(events) -> int:
+    """Number of distinct high-severity zone entries in a list of SafetyEvent objects or dicts."""
+    total = 0
+    for e in events:
+        get = e.get if isinstance(e, dict) else (lambda k, d="": getattr(e, k, d))
+        if str(get("event_type", "")).startswith("zone_entry_") and get("severity", "") == "HIGH":
+            total += 1
+    return total
