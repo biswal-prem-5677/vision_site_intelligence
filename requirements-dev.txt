@@ -1,0 +1,12 @@
+# Everything needed to run the test suite, WITHOUT ultralytics / PyTorch.
+# The tests use a stand-in for the YOLO model, so no GPU stack is required.
+streamlit>=1.30.0,<2
+streamlit-webrtc>=0.47.0,<1
+av>=10.0.0
+opencv-python-headless>=4.8.0.76
+numpy>=1.24.0
+pillow>=10.0.0
+plotly>=5.17.0
+python-dotenv>=1.0.0
+google-genai>=0.1.0
+pytest>=8.0
