@@ -28,7 +28,8 @@ class TrackedObject:
     prev_cy: float = 0.0
     movement: float = 0.0
     active_time: float = 0.0
-    idle_time: float = 0.0
+    idle_time: float = 0.0      # cumulative seconds spent not moving (used for utilisation)
+    idle_streak: float = 0.0    # seconds since the last movement (used to flag IDLE)
     is_idle: bool = False
     idle_alert_sent: bool = False
     in_zone: bool = False
