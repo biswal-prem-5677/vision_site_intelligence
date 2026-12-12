@@ -1,18 +1,34 @@
-from typing import List, Optional
+"""IoU-based multi-object tracker.
+
+Detections are matched to existing tracks by Intersection-over-Union. Three rules keep the
+output trustworthy:
+
+  * A detection can only continue a track of the **same class** (a person box never becomes a car).
+  * Matching is globally greedy by IoU, so the best overlaps win rather than whichever track is
+    visited first.
+  * A track is reported only after ``TRACKER_INIT_HIT_STREAK`` consecutive matches, and only on
+    frames where it was actually seen. Tracks that are briefly lost keep their ID for
+    ``TRACKER_MAX_AGE`` frames but are not reported as ghosts.
+"""
+from typing import List
+
 import numpy as np
+
+from app.config import TRACKER_INIT_HIT_STREAK, TRACKER_IOU_MATCH, TRACKER_MAX_AGE
 from app.schemas import Detection, TrackedObject
-from app.config import TRACKER_MAX_AGE, TRACKER_INIT_HIT_STREAK, PERSON_CLASS
 
 
 class SimpleTracker:
-    """Lightweight centroid-based tracker using IoU matching."""
+    """Lightweight tracker: IoU matching with centroid-based movement estimates."""
 
     def __init__(self):
         self.next_id = 1
         self.tracks: dict[int, TrackedObject] = {}
-        self.age: dict[int, int] = {}
-        self.hit_streak: dict[int, int] = {}
+        self.age: dict[int, int] = {}          # frames since last seen
+        self.hit_streak: dict[int, int] = {}   # consecutive matched frames
+        self.confirmed: set[int] = set()
 
+    # -- geometry helpers -------------------------------------------------
     def _box_area(self, x1, y1, x2, y2):
         return max(0, x2 - x1) * max(0, y2 - y1)
 
@@ -30,59 +46,53 @@ class SimpleTracker:
     def _centroid(self, x1, y1, x2, y2):
         return ((x1 + x2) / 2, (y1 + y2) / 2)
 
+    # -- main entry point -------------------------------------------------
     def update(self, detections: List[Detection], frame_width: int, frame_height: int) -> List[TrackedObject]:
-        IOU_THRESH = 0.3
-        det_boxes = [(d.x1, d.y1, d.x2, d.y2) for d in detections]
-        n = len(det_boxes)
-        used_dets = set()
+        # 1. Candidate pairs: same class and enough overlap
+        pairs = []
+        for tid, trk in self.tracks.items():
+            tb = (trk.x1, trk.y1, trk.x2, trk.y2)
+            for di, d in enumerate(detections):
+                if d.class_name != trk.class_name:
+                    continue
+                iou = self._iou(tb, (d.x1, d.y1, d.x2, d.y2))
+                if iou >= TRACKER_IOU_MATCH:
+                    pairs.append((iou, tid, di))
+
+        # 2. Greedy global assignment, best overlap first
+        pairs.sort(reverse=True)
         matched_tracks: set[int] = set()
+        used_dets: set[int] = set()
+        for _, tid, di in pairs:
+            if tid in matched_tracks or di in used_dets:
+                continue
+            d = detections[di]
+            trk = self.tracks[tid]
+            cx, cy = self._centroid(d.x1, d.y1, d.x2, d.y2)
+            trk.prev_cx, trk.prev_cy = trk.cx, trk.cy
+            trk.movement = float(np.hypot(cx - trk.cx, cy - trk.cy))
+            trk.x1, trk.y1, trk.x2, trk.y2 = d.x1, d.y1, d.x2, d.y2
+            trk.confidence = d.confidence
+            trk.cx, trk.cy = cx, cy
+            self.age[tid] = 0
+            self.hit_streak[tid] = self.hit_streak.get(tid, 0) + 1
+            if self.hit_streak[tid] >= TRACKER_INIT_HIT_STREAK:
+                self.confirmed.add(tid)
+            matched_tracks.add(tid)
+            used_dets.add(di)
 
-        # Build IoU cost matrix
-        if n > 0 and len(self.tracks) > 0:
-            track_ids = list(self.tracks.keys())
-            for ti, tid in enumerate(track_ids):
-                tb = (self.tracks[tid].x1, self.tracks[tid].y1, self.tracks[tid].x2, self.tracks[tid].y2)
-                best_di, best_iou = -1, 0.0
-                for di in range(n):
-                    if di in used_dets:
-                        continue
-                    iou = self._iou(tb, det_boxes[di])
-                    if iou > best_iou:
-                        best_iou = iou
-                        best_di = di
-                if best_di >= 0 and best_iou >= IOU_THRESH:
-                    tid_match = track_ids[ti]
-                    d = detections[best_di]
-                    cx, cy = self._centroid(d.x1, d.y1, d.x2, d.y2)
-                    prev_cx, prev_cy = self.tracks[tid_match].cx, self.tracks[tid_match].cy
-                    movement = np.sqrt((cx - prev_cx) ** 2 + (cy - prev_cy) ** 2)
-                    self.tracks[tid_match].x1 = d.x1
-                    self.tracks[tid_match].y1 = d.y1
-                    self.tracks[tid_match].x2 = d.x2
-                    self.tracks[tid_match].y2 = d.y2
-                    self.tracks[tid_match].confidence = d.confidence
-                    self.tracks[tid_match].prev_cx = self.tracks[tid_match].cx
-                    self.tracks[tid_match].prev_cy = self.tracks[tid_match].cy
-                    self.tracks[tid_match].cx = cx
-                    self.tracks[tid_match].cy = cy
-                    self.tracks[tid_match].movement = movement
-                    self.age[tid_match] = 0
-                    self.hit_streak[tid_match] = self.hit_streak.get(tid_match, 0) + 1
-                    used_dets.add(best_di)
-                    matched_tracks.add(tid_match)
+        # 3. Unmatched tracks: tentative ones are dropped, confirmed ones may coast briefly
+        for tid in list(self.tracks):
+            if tid in matched_tracks:
+                continue
+            if tid not in self.confirmed:
+                self._drop(tid)
+                continue
+            self.age[tid] = self.age.get(tid, 0) + 1
+            if self.age[tid] > TRACKER_MAX_AGE:
+                self._drop(tid)
 
-        # Age unmatched tracks, remove stale
-        for tid in list(self.tracks.keys()):
-            if tid not in matched_tracks:
-                self.age[tid] = self.age.get(tid, 0) + 1
-                self.hit_streak[tid] = self.hit_streak.get(tid, 0)
-                if self.age[tid] > TRACKER_MAX_AGE:
-                    del self.tracks[tid]
-                    del self.age[tid]
-                    if tid in self.hit_streak:
-                        del self.hit_streak[tid]
-
-        # Create new tracks for unmatched detections
+        # 4. Start new (tentative) tracks for unmatched detections
         for di, d in enumerate(detections):
             if di in used_dets:
                 continue
@@ -90,26 +100,19 @@ class SimpleTracker:
             tid = self.next_id
             self.next_id += 1
             self.tracks[tid] = TrackedObject(
-                track_id=tid,
-                class_name=d.class_name,
-                confidence=d.confidence,
-                x1=d.x1,
-                y1=d.y1,
-                x2=d.x2,
-                y2=d.y2,
-                cx=cx,
-                cy=cy,
-                prev_cx=cx,
-                prev_cy=cy,
-                movement=0.0,
+                track_id=tid, class_name=d.class_name, confidence=d.confidence,
+                x1=d.x1, y1=d.y1, x2=d.x2, y2=d.y2, cx=cx, cy=cy, prev_cx=cx, prev_cy=cy, movement=0.0,
             )
             self.age[tid] = 0
             self.hit_streak[tid] = 1
+            if TRACKER_INIT_HIT_STREAK <= 1:
+                self.confirmed.add(tid)
 
-        # Return confirmed tracks
-        return [
-            self.tracks[tid]
-            for tid in self.tracks
-            if self.hit_streak.get(tid, 0) >= TRACKER_INIT_HIT_STREAK
-            or tid in matched_tracks
-        ]
+        # 5. Report confirmed tracks that were seen on this frame
+        return [self.tracks[tid] for tid in self.tracks if tid in self.confirmed and self.age.get(tid, 0) == 0]
+
+    def _drop(self, tid: int) -> None:
+        self.tracks.pop(tid, None)
+        self.age.pop(tid, None)
+        self.hit_streak.pop(tid, None)
+        self.confirmed.discard(tid)
