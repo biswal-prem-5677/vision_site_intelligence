@@ -1,3 +1,5 @@
+> **Original requirements specification, kept for reference.** Where it differs from the README (for example, zones are edited with four-vertex sliders, not by dragging on the video), the README and `docs/architecture.md` describe the current behaviour.
+
 # Software Requirements Specification (SRS)
 
 ## Vision-Driven Site Intelligence: Equipment Utilisation & Safety Monitoring

@@ -69,7 +69,6 @@ class SimpleTracker:
             d = detections[di]
             trk = self.tracks[tid]
             cx, cy = self._centroid(d.x1, d.y1, d.x2, d.y2)
-            trk.prev_cx, trk.prev_cy = trk.cx, trk.cy
             trk.movement = float(np.hypot(cx - trk.cx, cy - trk.cy))
             trk.x1, trk.y1, trk.x2, trk.y2 = d.x1, d.y1, d.x2, d.y2
             trk.confidence = d.confidence
@@ -101,7 +100,7 @@ class SimpleTracker:
             self.next_id += 1
             self.tracks[tid] = TrackedObject(
                 track_id=tid, class_name=d.class_name, confidence=d.confidence,
-                x1=d.x1, y1=d.y1, x2=d.x2, y2=d.y2, cx=cx, cy=cy, prev_cx=cx, prev_cy=cy, movement=0.0,
+                x1=d.x1, y1=d.y1, x2=d.x2, y2=d.y2, cx=cx, cy=cy, movement=0.0,
             )
             self.age[tid] = 0
             self.hit_streak[tid] = 1

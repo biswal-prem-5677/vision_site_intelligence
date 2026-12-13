@@ -13,11 +13,6 @@ from app.schemas import TrackedObject, SafetyEvent
 from app.config import (
     SAFETY_ZONES,
     DANGER_ZONE_POLYGON,
-    PENALTY_DANGER_ZONE,
-    PENALTY_NO_HELMET,
-    PENALTY_NO_VEST,
-    PENALTY_REPEATED_VIOLATION,
-    EVENT_COOLDOWN_SECONDS,
     SUSTAINED_VIOLATION_INTERVAL,
 )
 from app.database import insert_event

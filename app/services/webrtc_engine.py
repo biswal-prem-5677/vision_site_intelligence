@@ -6,12 +6,11 @@ import numpy as np
 from streamlit_webrtc import VideoProcessorBase, RTCConfiguration
 
 from app.config import (
+    ICE_SERVERS,
     SAFETY_ZONES,
-    DANGER_ZONE_POLYGON,
     PROCESS_FPS,
-    EQUIPMENT_CLASSES,
 )
-from app.schemas import SiteMetrics, SafetyEvent
+from app.schemas import SiteMetrics
 from app.services.detector import Detector
 from app.services.tracker import SimpleTracker
 from app.services.safety_engine import check_safety, flush_events
@@ -19,24 +18,12 @@ from app.services.activity_engine import (
     update_activity,
     get_asset_summary,
     get_display_label,
-    _is_person,
-    _is_equipment,
+    is_person,
 )
 from app.services.risk_engine import calculate_safety_score, count_high_severity_entries
 
 # Robust Multi-STUN Server Configuration for Mobile Carrier (4G/5G/WiFi) NAT Traversal
-RTC_CONFIGURATION = RTCConfiguration(
-    {
-        "iceServers": [
-            {"urls": ["stun:stun.l.google.com:19302"]},
-            {"urls": ["stun:stun1.l.google.com:19302"]},
-            {"urls": ["stun:stun2.l.google.com:19302"]},
-            {"urls": ["stun:stun3.l.google.com:19302"]},
-            {"urls": ["stun:stun4.l.google.com:19302"]},
-            {"urls": ["stun:global.stun.twilio.com:3478"]},
-        ]
-    }
-)
+RTC_CONFIGURATION = RTCConfiguration({"iceServers": ICE_SERVERS})
 
 
 class WebRTCVideoProcessor(VideoProcessorBase):
@@ -159,7 +146,7 @@ class WebRTCVideoProcessor(VideoProcessorBase):
                 active_violations=active_violating_workers,
                 session_incidents=high_incidents,
             )
-            people_count = sum(1 for o in tracked if _is_person(o.class_name))
+            sum(1 for o in tracked if is_person(o.class_name))
 
             with self.lock:
                 self.fps = inf_fps
@@ -167,7 +154,6 @@ class WebRTCVideoProcessor(VideoProcessorBase):
                 self.active_violations = active_violating_workers
                 self.active_zone_violations = active_zone_violations
                 self.metrics = SiteMetrics(
-                    worker_count=people_count,
                     asset_count=asset_s["count"],
                     avg_utilisation=asset_s["avg_util"],
                     safety_score=score,

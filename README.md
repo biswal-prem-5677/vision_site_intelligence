@@ -2,137 +2,109 @@
 
 # Vision-Driven Site Intelligence
 
-**Equipment Utilisation & Safety Monitoring — Industrial Computer-Vision Command Center**
+Turn a site camera into live safety and equipment analytics: **who is inside a hazard zone right now, which machines are working or idle, and a defensible log of every incident.** It runs on your own hardware. Video is processed in memory and never stored or uploaded.
 
-A unified computer vision platform that transforms camera feeds (webcam, WebRTC browser camera, or video clips) into actionable operational intelligence. It automatically detects and tracks workers, monitors multi-zone safety boundaries (`Crane Swing Area`, `Excavation Zone`, `Restricted Personnel Area`, `Equipment Operating Area`), provides a visual polygon zone editor, estimates visual asset activity, logs safety events, and generates executive AI reports.
+![License: MIT](https://img.shields.io/badge/license-MIT-green) ![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-3776AB) ![Streamlit](https://img.shields.io/badge/UI-Streamlit-FF4B4B) ![YOLOv8](https://img.shields.io/badge/detector-YOLOv8-00A6A6)
 
----
+## What it does
 
-## Technical Stack & Architecture
+- **Hazard-zone monitoring.** Four configurable zones (crane swing, excavation, restricted personnel, equipment operating). Each worker gets an independent event lifecycle: *entry*, *sustained* (re-alerted every 5 s) and *cleared*. Only people trigger worker violations; vehicles inside a zone do not.
+- **Equipment utilisation.** Tracks vehicles and reports active versus idle time and utilisation per asset. An asset is flagged idle after 3 s without movement.
+- **Safety score and risk level.** A live risk level (LOW / MODERATE / HIGH) and a session safety score from 0 to 100, both defined exactly below.
+- **Event log with export.** Filter by severity, category and free text across the latest 2,000 events, and download the matches as CSV (spreadsheet-formula safe).
+- **Optional AI summaries.** Executive summaries via Gemini, sending **only aggregate numbers**, never images. Without an API key it writes rule-based summaries instead.
+- **Any video source.** The browser camera (WebRTC), a local webcam, a recorded video file (looped, ideal for demos) or an IP camera over RTSP (via OpenCV).
 
-- **Core Framework**: Python 3.10+, Streamlit 1.30+
-- **Computer Vision**: Ultralytics YOLOv8n (`yolov8n.pt`)
-- **Object Tracking**: IoU tracker (class-aware matching, confirmation streak, centroid-based motion)
-- **Remote Camera Access**: `streamlit-webrtc` with Google STUN server (`stun:stun.l.google.com:19302`)
-- **Safety Engine**: Ray-Casting Multi-Zone Point-in-Polygon Engine
-- **Analytics & Visuals**: Plotly Express & Custom Industrial Dark Theme CSS (`#090d12`)
-- **Database & Persistence**: SQLite3 (`data/site.db`)
-- **Executive AI Reports**: Gemini 2.0 Flash with automatic rule-based fallback
+## What it deliberately does not do
 
----
+- **No helmet or vest detection.** The stock YOLOv8n model was trained on COCO, which has no PPE classes. The score contains no PPE penalty, and none is shown.
+- **Equipment is approximated.** Cars, trucks, buses, motorcycles and bicycles stand in for site machinery. Excavators and cranes need a fine-tuned model (set `SITE_YOLO_MODEL`).
+- **One camera, no accounts.** There is no multi-camera view and no login. Put it behind your SSO proxy or VPN (see [deployment](docs/deployment.md)).
+- **Motion thresholds are in pixels,** so "idle" depends on resolution and frame rate and should be tuned per camera.
 
-## System Architecture
+## Quick start
 
-```
-                                GLOBAL APPLICATION SHELL
-                                           │
-                    ┌──────────────────────┴──────────────────────┐
-                    │                                             │
-         Persistent WebRTC Transport                     Global Camera Runtime
-                    │                                             │
-             YOLOv8n Detector                              Centroid Tracker
-                    │                                             │
-       Multi-Zone Safety Engine                         Activity & Utilisation Engine
-  (Crane Swing, Excavation, Restricted)                 (Active / Idle Classification)
-                    │                                             │
-                    └──────────────────────┬──────────────────────┘
-                                           │
-                             Industrial Command Center UI
-                 (Dashboard, Live Monitor, Safety Zones, Analytics, AI Reports)
+```bash
+git clone https://github.com/biswal-prem-5677/vision_site_intelligence.git
+cd vision_site_intelligence
+python -m venv .venv && source .venv/bin/activate      # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+streamlit run app.py
 ```
 
----
+Open the app, choose a source in the sidebar and press **Start Camera**. To demo without a camera, point it at a clip:
+
+```bash
+SITE_CAMERA_SOURCE=/path/to/site-video.mp4 streamlit run app.py     # or rtsp://user:pass@192.168.1.20/stream
+```
 
 ## How the numbers are computed
 
 | Metric | Definition |
 |---|---|
-| **Worker in zone** | Only objects classed `person` are checked against safety zones. Vehicles and equipment are expected on site and are never reported as worker violations. |
-| **Current risk** | From the number of workers inside a zone *right now*: 0 gives LOW, 1 gives MODERATE, 2 or more gives HIGH. |
-| **Session safety score** | 100 minus 15 for every high-severity zone **entry** this session, minus 20 while a worker is currently inside a zone, clamped to 0–100. Repeated "sustained" alerts for the same worker are not new incidents. |
-| **Asset utilisation** | `active_time / (active_time + idle_time)`, where both are **cumulative** seconds for that tracked asset. |
-| **Idle flag** | Raised when an asset has not moved for 3 continuous seconds, and cleared as soon as it moves. |
-| **Tracking** | A detection continues a track only if it has the same class and IoU of at least 0.3. Objects are reported after 3 consecutive matches, and lost tracks keep their ID for up to 30 frames without being drawn as ghosts. |
+| **Worker in zone** | Only objects classed `person` are tested against the zone polygons (ray casting, normalised coordinates). |
+| **Current risk** | Workers inside a zone *right now*: 0 gives LOW, 1 MODERATE, 2 or more HIGH. |
+| **Session safety score** | 100, minus 15 per high-severity zone **entry** this session, minus 20 while a worker is currently inside a zone, clamped to 0 to 100. Repeated *sustained* alerts for the same worker are not new incidents. |
+| **Asset utilisation** | `active / (active + idle)` using **cumulative** seconds for that tracked asset. |
+| **Idle flag** | An asset that has not moved for 3 continuous seconds. Cleared as soon as it moves. |
+| **Tracking** | A detection continues a track only for the same class with IoU of at least 0.3. Objects are reported after 3 consecutive matches; a lost track keeps its ID for 30 frames and is not drawn as a ghost. |
 
-## Core Capabilities & Honest Limitations
+## Configuration
 
-1. **Global Camera Runtime**: Camera session is maintained as a single global application resource. Navigating between pages never restarts the WebRTC stream, resets tracker IDs, or reloads models.
-2. **Multi-Zone Safety System**: Evaluates 4 categorized Safety Zones simultaneously with independent event lifecycles (`ENTRY` $\rightarrow$ `SUSTAINED` $\rightarrow$ `CLEARED`).
-3. **Interactive Visual Zone Editor**: Dedicated **Safety Zones** page allows visual boundary editing over a live camera preview canvas.
-4. **Detected Assets (COCO Proxies)**: Equipment tracking uses COCO vehicle classes (`Car`, `Truck`, `Bus`, `Motorcycle`, `Bicycle`) as visual proxies for heavy machinery. Visual activity and idle duration are computed directly from motion.
-5. **PPE Detection Disclaimer**: Standard YOLOv8n COCO models detect person bounding boxes. Construction PPE compliance (helmets/vests) requires fine-tuned construction dataset weights; the interface honestly indicates `PPE DETECTION: Not configured` rather than faking compliance metrics.
-6. **Motion thresholds are in pixels.** Movement is measured in pixels per processed frame, so the active/idle threshold depends on camera resolution and frame rate and should be tuned per camera.
+All settings are optional environment variables (or a `.env` file; see [`.env.example`](.env.example)). Invalid values are ignored with a logged warning, never a crash.
 
----
+| Variable | Default | Meaning |
+|---|---|---|
+| `GEMINI_API_KEY` | none | Enables AI summaries. Also read from Streamlit secrets. |
+| `SITE_YOLO_MODEL` | `yolov8n.pt` | Any Ultralytics weights file or name. |
+| `SITE_CONFIDENCE` / `SITE_IOU` | `0.5` / `0.45` | Detection thresholds (adjustable live in Settings too). |
+| `SITE_CAMERA_SOURCE` | webcam 0 | A device index, a video file path, or an `rtsp://` / `http://` URL. |
+| `SITE_CAMERA_INDEX` | `0` | Webcam index when no source is set. |
+| `SITE_DB_PATH` | `./data/site.db` | SQLite file for the event log. |
+| `SITE_EVENT_RETENTION_DAYS` | `30` | Events older than this are pruned at start-up (`0` keeps all). |
+| `SITE_ICE_SERVERS` | Google STUN | JSON list of STUN/TURN servers for the browser camera. |
 
-## Local Development & Setup
+## Privacy and data handling
+
+- **No frames, images or video are written to disk or sent anywhere.** Nothing in the code saves them (verified by searching for every image and video write).
+- **Only safety events are stored** (time, type, severity, worker ID, zone, message) in a local SQLite file, pruned after 30 days by default. "Clear All Data" in the sidebar empties it.
+- **The only outbound call** is the optional Gemini summary, which receives aggregate counts (workers, events, utilisation, risk), enforced by a test. The browser camera uses WebRTC STUN/TURN for connectivity.
+- **Streamlit usage telemetry is switched off** in `.streamlit/config.toml`.
+
+## Deploy
+
+[`docs/deployment.md`](docs/deployment.md) covers Docker, HTTPS (required for browser cameras), TURN servers for firewalled networks, putting authentication in front, retention and backups, and Streamlit Community Cloud.
 
 ```bash
-# 1. Clone repository
-git clone https://github.com/biswal-prem-5677/vision_site_intelligence.git
-cd vision_site_intelligence
-
-# 2. Create virtual environment
-python -m venv .venv
-
-# Windows activation:
-.venv\Scripts\activate
-# Mac/Linux activation:
-# source .venv/bin/activate
-
-# 3. Install dependencies
-pip install -r requirements.txt
-
-# 4. (Optional) Set Gemini API Key
-cp .env.example .env
-# Edit .env and set GEMINI_API_KEY=your_key_here
-
-# 5. Run application locally
-streamlit run app.py
+docker compose up --build        # http://localhost:8501   (health: /_stcore/health)
 ```
 
----
+## Architecture
 
-## Tests
+```text
+Camera (browser WebRTC | webcam | file | RTSP)
+   -> Detector (YOLOv8)  -> Tracker (class-aware IoU)  -> Safety engine (zones, event lifecycle)
+                                                       -> Activity engine (active / idle)
+   -> Risk engine (current risk, session score)  -> SQLite events  -> Streamlit UI (9 pages)
+```
+
+`app/services` holds the logic and has no Streamlit dependency, so it is fully unit-testable; `app/ui` holds one module per page plus a registry that drives both the sidebar and the router. Details and design decisions: [`docs/architecture.md`](docs/architecture.md).
+
+## Quality and verification
 
 ```bash
-pip install -r requirements-dev.txt
+pip install -r requirements-dev.txt     # everything except PyTorch / Ultralytics
 pytest
 ```
 
-`requirements-dev.txt` installs everything except `ultralytics` and PyTorch. The 79 tests run in about 15 seconds and need no GPU, camera or API key. They cover the tracker, safety zones and event lifecycle, utilisation and idle logic, risk scoring, the SQLite layer, Gemini fallback behaviour, config sanity, YOLO output parsing (using a stand-in for `ultralytics`) and a render check for every Streamlit page. Real YOLOv8 inference is not exercised in the test suite.
+The suite (over 100 tests, about 15 s, no GPU, camera or API key) covers the tracker, zone geometry and event lifecycle, utilisation and idle logic, scoring, the database (retention, migration, safe quoting), event filtering and CSV export, the camera module against real generated video, configuration parsing, the Gemini fallback, and that all nine pages render.
+
+**Not covered by automated tests, and not verified in this repository:** YOLOv8 inference on real footage (tests use a stand-in model), the live WebRTC transport, RTSP against a real IP camera, and the Docker image build. Treat throughput as unmeasured; it depends on your hardware.
+
+## Roadmap
+
+PPE detection with a fine-tuned model, multi-camera support, authentication, ONNX / TensorRT inference, and per-camera calibration of motion thresholds.
 
 ---
 
-## Project Structure
-
-```text
-vision_site_intelligence/
-├── app.py                    # Streamlit UI (9 pages)
-├── app/
-│   ├── config.py             # thresholds, zones, DB path (override with SITE_DB_PATH)
-│   ├── schemas.py            # Detection, TrackedObject, SafetyEvent
-│   ├── database.py           # SQLite persistence
-│   └── services/             # detector, tracker, safety, activity, risk, gemini, webrtc
-├── tests/                    # 79 tests
-├── docs/                     # architecture, deployment, verification notes
-├── requirements.txt / requirements-dev.txt
-└── yolov8n.pt                # YOLOv8n weights
-```
-
----
-
-## Cloud Deployment (Streamlit Community Cloud)
-
-1. Push repository to GitHub.
-2. Go to [share.streamlit.io](https://share.streamlit.io) and create a **New App**.
-3. Select repository `biswal-prem-5677/vision_site_intelligence`, set branch to `main`, main file to `app.py`.
-4. Add `GEMINI_API_KEY` under **Secrets** if available.
-5. Click **Deploy!**
-
-Detailed deployment notes are available in [docs/deployment.md](docs/deployment.md).
-
----
-
-## Camera Privacy Notice
-> 🔒 **Camera Privacy**: Camera frames are processed in-memory for real-time computer vision inference. Raw camera video is not recorded or stored by the application.
+Built by [Priyabrata Biswal](https://github.com/biswal-prem-5677) &middot; [MIT License](LICENSE) &middot; [Changelog](CHANGELOG.md)

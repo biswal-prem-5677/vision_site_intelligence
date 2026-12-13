@@ -6,7 +6,9 @@ from streamlit.testing.v1 import AppTest
 
 from tests.conftest import ROOT
 
-PAGES = ["Dashboard", "Live Monitor", "Safety", "Safety Zones", "Assets", "Events", "Analytics", "AI Reports", "Settings"]
+from app.ui.pages import PAGES as REGISTRY
+
+PAGES = list(REGISTRY)
 
 
 @pytest.mark.parametrize("page", PAGES)

@@ -1,4 +1,3 @@
-from typing import Optional
 import warnings
 from app.config import GEMINI_MODEL
 

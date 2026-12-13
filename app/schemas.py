@@ -24,18 +24,12 @@ class TrackedObject:
     y2: float
     cx: float = 0.0
     cy: float = 0.0
-    prev_cx: float = 0.0
-    prev_cy: float = 0.0
     movement: float = 0.0
     active_time: float = 0.0
     idle_time: float = 0.0      # cumulative seconds spent not moving (used for utilisation)
     idle_streak: float = 0.0    # seconds since the last movement (used to flag IDLE)
     is_idle: bool = False
-    idle_alert_sent: bool = False
     in_zone: bool = False
-    zone_alert_sent: bool = False
-    zone_enter_time: Optional[float] = None
-    zone_last_sustained: Optional[float] = None
     active_zone_states: Optional[dict] = None  # zone_id -> {alert_sent: bool, enter_time: float, last_sustained: float}
 
 

@@ -1,7 +1,7 @@
-from typing import List, Optional, Tuple
+from typing import List
 import numpy as np
 from ultralytics import YOLO
-from app.config import YOLO_MODEL, CONFIDENCE_THRESHOLD, IOU_THRESHOLD, PERSON_CLASS
+from app.config import YOLO_MODEL, CONFIDENCE_THRESHOLD, IOU_THRESHOLD
 from app.schemas import Detection
 
 

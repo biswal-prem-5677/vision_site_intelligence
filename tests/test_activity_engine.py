@@ -63,11 +63,10 @@ def test_summary_counts_and_average(db):
     assert s["avg_util"] == pytest.approx(50.0)
 
 
-def test_metrics_are_persisted_per_track(db):
-    truck = make_obj(7, "truck")
-    step(truck, 2.0, moving=True)
-    row = db.get_asset_metrics(7)
-    assert row["active_seconds"] == 2.0 and row["utilisation_percent"] == 100.0
+
+def test_activity_updates_never_touch_the_database():
+    import app.services.activity_engine as engine
+    assert not hasattr(engine, "upsert_asset_metrics"), "per-frame database writes were removed"
 
 
 @pytest.mark.parametrize("name,label", [("car", "Vehicle"), ("PERSON", "Person"), ("crane", "Crane")])

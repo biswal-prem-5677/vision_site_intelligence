@@ -1,0 +1,14 @@
+services:
+  site-intelligence:
+    build: .
+    ports:
+      - "8501:8501"
+    env_file:
+      - path: .env
+        required: false
+    volumes:
+      - site-data:/srv/site-intelligence/data
+    restart: unless-stopped
+
+volumes:
+  site-data:

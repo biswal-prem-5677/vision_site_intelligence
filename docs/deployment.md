@@ -1,77 +1,63 @@
-# Streamlit Community Cloud & WebRTC Deployment Guide
+# Deployment guide
 
-This document details the public HTTPS deployment workflow for **Vision-Driven Site Intelligence** using **Streamlit Community Cloud** and **WebRTC browser camera access**.
+## 1. Local
 
----
-
-## 1. Architecture Overview
-
-- **Frontend / UI**: Streamlit 1.30+ with WebRTC browser camera integration (`streamlit-webrtc`).
-- **Global Camera Runtime**: Persistent single-instance WebRTC stream mounted in top application shell (`global_webrtc_streamer`).
-- **Remote Camera Access**: WebRTC media stream protocol with Google STUN server (`stun:stun.l.google.com:19302`) for NAT traversal.
-- **Inference Pipeline**: YOLOv8n object detection + IoU centroid tracker + multi-zone safety engine + activity engine.
-- **Persistence**: SQLite session database (`data/site.db`).
-- **AI Intelligence**: Gemini 2.0 Flash (`st.secrets["GEMINI_API_KEY"]`) with automatic rule-based fallback.
-
----
-
-## 2. GitHub Repository Requirements
-
-1. **Repository**: `biswal-prem-5677/vision_site_intelligence`
-2. **Branch**: `main`
-3. **Entry point**: `app.py`
-4. **Dependencies**: `requirements.txt` containing `streamlit-webrtc`, `av`, `opencv-python-headless`, `ultralytics`, `plotly`, `google-genai`.
-
----
-
-## 3. Streamlit Community Cloud Deployment Steps
-
-### Step 1: Push Repository to GitHub
 ```bash
-git add .
-git commit -m "Refactor: Final productization & architectural refactor"
-git push origin master:main
+pip install -r requirements.txt && streamlit run app.py
 ```
 
-### Step 2: Deploy on Streamlit Community Cloud
-1. Log in to [share.streamlit.io](https://share.streamlit.io).
-2. Click **New app**.
-3. Select your GitHub repository (`biswal-prem-5677/vision_site_intelligence`).
-4. Set **Main file path** to `app.py`.
-5. Under **Advanced settings...**:
-   - Set **Python version** to `3.10` or higher.
-   - Open **Secrets** tab and paste your Gemini API Key:
-     ```toml
-     GEMINI_API_KEY = "AIzaSy..."
-     ```
-6. Click **Deploy!**
+## 2. Docker
 
----
+```bash
+cp .env.example .env        # optional
+docker compose up --build   # http://localhost:8501
+```
 
-## 4. WebRTC / STUN / Secrets Configuration
+The image is CPU-only, runs as a non-root user, keeps the event database in a named volume (`site-data`) and defines a health check on `/_stcore/health`. For a GPU host, replace the `torch` line in the `Dockerfile` with the matching CUDA wheel from pytorch.org. The Dockerfile has not been built in the project's own test environment, so run a first build and smoke test on your side.
 
-- **STUN Server Configuration**: Automatically configured in `app/services/webrtc_engine.py`:
-  ```python
-  RTC_CONFIGURATION = RTCConfiguration(
-      {"iceServers": [{"urls": ["stun:stun.l.google.com:19302"]}]}
-  )
-  ```
-- **Gemini Secret Access**: Resolved automatically from Streamlit Secrets or environment variables.
+## 3. HTTPS is required for the browser camera
 
----
+Browsers only allow camera access on `https://` pages (and `localhost`). Put a reverse proxy in front, and make sure it **forwards WebSockets**, which Streamlit needs. With Caddy this is one block:
 
-## 5. Camera Permission & Browser Usage
+```caddyfile
+site.example.com {
+    reverse_proxy localhost:8501
+}
+```
 
-### Desktop & Mobile Browsers
-1. Open the public HTTPS deployment URL.
-2. Under the top persistent transport panel, click **START**.
-3. When prompted by the browser:
-   > *"share.streamlit.io wants to use your camera"*
-   Click **Allow**.
-4. Navigate between any of the 9 pages (**Dashboard**, **Live Monitor**, **Safety**, **Safety Zones**, **Assets**, **Events**, **Analytics**, **AI Reports**, **Settings**).
-5. The live camera feed remains active and streaming continuously without asking for permission again or reloading the tracker.
+## 4. Networks with firewalls: add a TURN server
 
----
+The default configuration uses Google's public STUN servers, which only work on open networks. Behind corporate NAT or a strict firewall the browser camera will connect and then show no video. Run a TURN server (for example coturn) and configure it:
 
-## 6. Camera Privacy Notice
-> 🔒 **Privacy Guarantee**: Camera frames are processed in-memory for real-time computer vision inference. Raw video is never stored, recorded, or uploaded to any server.
+```bash
+SITE_ICE_SERVERS='[{"urls": ["turn:turn.example.com:3478"], "username": "user", "credential": "secret"}]'
+```
+
+An invalid value is ignored (with a logged warning) and the default STUN servers are used.
+
+## 5. Authentication
+
+The app has no login. Do not expose it to the internet as is. Put it behind one of: your identity-aware proxy (for example oauth2-proxy with your SSO), a VPN, or at minimum HTTP basic auth at the reverse proxy.
+
+## 6. IP cameras and recorded video
+
+Set `SITE_CAMERA_SOURCE` to an RTSP/HTTP URL or a video file and pick **Local Camera / Video File / Stream** in the sidebar. Network streams are re-opened once if they drop; video files loop.
+
+## 7. Data, retention and backups
+
+Events live in one SQLite file (`SITE_DB_PATH`, default `data/site.db`). Retention defaults to 30 days (`SITE_EVENT_RETENTION_DAYS`, `0` keeps everything). Back up the file or the Docker volume like any database. The Events page exports filtered history to CSV.
+
+## 8. Streamlit Community Cloud
+
+1. Push the repository to GitHub and choose **New app** at share.streamlit.io, with `app.py` as the entry point.
+2. Under **Advanced settings > Secrets** add `GEMINI_API_KEY = "..."` (optional).
+3. Deploy.
+
+The free tier has limited memory, and PyTorch plus YOLO is heavy, so expect slow cold starts and possible memory limits. For production use a container or VM. Camera access works because Cloud serves HTTPS, but the default STUN-only configuration will not traverse strict firewalls.
+
+## 9. Operations
+
+- **Health check:** `GET /_stcore/health` returns `ok`.
+- **Logs:** standard output; pruning, configuration warnings and camera failures are logged.
+- **Upgrades:** the database migrates in place on start-up.
+- **Sizing:** inference runs on CPU, with throughput that depends on your hardware. It has not been benchmarked in this repository, so measure on your own machine before committing to a camera count.

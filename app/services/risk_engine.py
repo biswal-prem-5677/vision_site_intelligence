@@ -10,17 +10,12 @@ Two separate signals:
     currently inside a zone. The result is clamped to [0, 100].
 
 Repeated "sustained violation" alerts for the same worker do not count as new incidents.
-Helmet / vest penalties are placeholders: the stock COCO model cannot detect PPE.
+The stock COCO model cannot detect helmets or vests, so there are no PPE penalties.
 """
 
 from app.config import (
     SAFETY_BASE_SCORE,
     PENALTY_DANGER_ZONE,
-    PENALTY_NO_HELMET,
-    PENALTY_NO_VEST,
-    PENALTY_REPEATED_VIOLATION,
-    RISK_LOW_MIN,
-    RISK_MODERATE_MIN,
     SESSION_INCIDENT_PENALTY,
 )
 
@@ -28,9 +23,6 @@ from app.config import (
 def calculate_safety_score(
     active_violations: int = 0,
     session_incidents: int = 0,
-    no_helmet_count: int = 0,
-    no_vest_count: int = 0,
-    worker_count: int = 0,
 ) -> tuple:
     """
     Calculate safety metrics separating Current Safety Status from Session Safety Score.
@@ -38,9 +30,6 @@ def calculate_safety_score(
     Args:
         active_violations: Workers currently in the danger zone
         session_incidents: Total safety incidents recorded in the current session
-        no_helmet_count: Workers missing helmets (stub, future)
-        no_vest_count: Workers missing safety vests (stub, future)
-        worker_count: Total workers detected
 
     Returns:
         (session_score, current_risk)
